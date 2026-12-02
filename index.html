@@ -122,9 +122,29 @@ body.view #pname{cursor:default}
 @keyframes blink{50%{opacity:.25}}
 body.view .live{display:inline-flex}
 @media(max-width:480px){.teams{grid-template-columns:1fr}.tslot:last-child:nth-child(odd){width:100%}}
+
+/* ===== Intro video ===== */
+#intro{position:fixed;inset:0;z-index:100;background:#000;display:flex;align-items:center;justify-content:center;transition:opacity .6s ease}
+#intro.hide{opacity:0;pointer-events:none}
+#intro video{width:100%;height:100%;object-fit:cover;background:#000}
+#intro .ibtn{position:absolute;border:1px solid rgba(255,255,255,.4);background:rgba(0,0,0,.45);color:#fff;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);padding:10px 20px;border-radius:999px;font:700 14px "Outfit",sans-serif}
+#intro .ibtn:hover{background:rgba(255,255,255,.2)}
+#intro #iskip{top:calc(18px + env(safe-area-inset-top,0px));right:18px}
+#intro #isound{bottom:calc(24px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%)}
+#intro #iplay{top:50%;left:50%;transform:translate(-50%,-50%);padding:16px 30px;font-size:17px;background:var(--yellow);color:#1d1d1b;border:0}
+body.intro-lock{overflow:hidden}
+@media(prefers-reduced-motion:reduce){#intro{transition:none}}
 </style>
 </head>
 <body>
+<div id="intro" role="dialog" aria-label="Video giới thiệu">
+  <video id="ivideo" src="intro.mp4" autoplay muted playsinline preload="auto"></video>
+  <audio id="iaudio" src="intro.mp3" preload="auto"></audio>
+  <button class="ibtn" id="iskip">Bỏ qua ›</button>
+  <button class="ibtn" id="isound">🔊 Bật tiếng</button>
+  <button class="ibtn" id="iplay" hidden>▶ Bấm để phát</button>
+</div>
+
 <header>
   <button class="logobtn" id="logoBtn" aria-label="Thêm logo">+ Thêm logo</button>
   <div class="title">Chia đội cầu lông<small>Mỗi đội 1 người tier A + 1 người tier B</small></div>
@@ -472,6 +492,59 @@ async function init(){
 if(!isAdmin){$('pname').setAttribute('contenteditable','false');$('pname').removeAttribute('title')}
 render();
 init();
+})();
+</script>
+<script>
+/* ===== Intro video + nhạc nền: chỉnh dòng dưới nếu muốn ===== */
+(function(){
+var SHOW_ONCE_PER_SESSION=false; /* true = chỉ chiếu 1 lần mỗi lần mở trình duyệt */
+var intro=document.getElementById('intro'),v=document.getElementById('ivideo'),a=document.getElementById('iaudio');
+if(!intro||!v)return;
+var snd=document.getElementById('isound'),playBtn=document.getElementById('iplay');
+var audioOK=true,wantAudio=false;
+function done(){
+  if(intro.classList.contains('hide'))return;
+  intro.classList.add('hide');document.body.classList.remove('intro-lock');
+  try{v.pause()}catch(e){}
+  try{a.pause()}catch(e){}
+  setTimeout(function(){intro.remove()},700);
+}
+try{if(SHOW_ONCE_PER_SESSION&&sessionStorage.getItem('introSeen')){intro.remove();return}sessionStorage.setItem('introSeen','1')}catch(e){}
+document.body.classList.add('intro-lock');
+function label(){
+  var on=audioOK?(!a.paused&&!a.muted):!v.muted;
+  snd.textContent=on?'🔇 Tắt tiếng':'🔊 Bật tiếng';
+}
+function startAudio(){
+  wantAudio=true;
+  try{if(isFinite(a.duration))a.currentTime=Math.min(v.currentTime,a.duration)}catch(e){}
+  a.muted=false;
+  return a.play();
+}
+a.addEventListener('error',function(){audioOK=false;label()});
+snd.onclick=function(){
+  if(!audioOK){v.muted=!v.muted;label();return}
+  if(a.paused){startAudio().then(label,label)}
+  else{a.muted=!a.muted;label()}
+};
+playBtn.onclick=function(){
+  playBtn.hidden=true;
+  var p=v.play();if(p&&p.catch)p.catch(done);
+  if(audioOK)startAudio().then(label,label);else{v.muted=false;label()}
+};
+/* giữ nhạc khớp với video khi video bị khựng */
+v.addEventListener('waiting',function(){if(wantAudio)a.pause()});
+v.addEventListener('playing',function(){if(wantAudio&&!a.muted){try{a.currentTime=v.currentTime}catch(e){}a.play().then(label,label)}});
+v.addEventListener('ended',done);
+v.addEventListener('error',done);   /* không tìm thấy video: vào thẳng trang */
+document.getElementById('iskip').onclick=done;
+document.addEventListener('keydown',function(e){if(e.key==='Escape')done()});
+var p=v.play();
+if(p&&p.catch)p.catch(function(){playBtn.hidden=false});
+/* thử bật nhạc luôn; trình duyệt chặn thì chờ người xem bấm "Bật tiếng" */
+if(a){var q=a.play();if(q&&q.then)q.then(function(){wantAudio=true;label()},label)}
+label();
+setTimeout(function(){if(v.readyState===0&&!intro.classList.contains('hide'))done()},8000); /* mạng quá chậm thì bỏ qua */
 })();
 </script>
 </body>
